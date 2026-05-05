@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ultimate Tic Tac Toe</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      margin: 0;
+      min-height: 100vh;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 { margin: 20px 0 5px; font-size: 3rem; }
+    .subtitle { opacity: 0.8; margin-bottom: 10px; }
+
+    .container {
+      text-align: center;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 110px);
+      gap: 10px;
+      background: rgba(255,255,255,0.1);
+      padding: 15px;
+      border-radius: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .cell {
+      width: 110px;
+      height: 110px;
+      background: rgba(255,255,255,0.95);
+      color: #222;
+      font-size: 4.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border-radius: 15px;
+      transition: all 0.3s;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+    }
+    .cell:hover { transform: scale(1.05); }
+    .cell.x { color: #e74c3c; }
+    .cell.o { color: #3498db; }
+
+    .info {
+      margin: 20px 0;
+      font-size: 1.4rem;
+    }
+    .controls {
+      margin: 15px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+    button {
+      padding: 10px 18px;
+      font-size: 1rem;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      background: #fff;
+      color: #333;
+    }
+    .status {
+      font-size: 1.6rem;
+      min-height: 60px;
+      margin: 10px 0;
+    }
+    .history {
+      margin-top: 20px;
+      max-width: 350px;
+      text-align: left;
+      background: rgba(0,0,0,0.3);
+      padding: 10px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎮 Tic Tac Toe</h1>
+    <p class="subtitle">Learn • Play • Improve</p>
+
+    <div class="info">
+      <strong>Difficulty:</strong> 
+      <select id="difficulty" onchange="changeDifficulty()">
+        <option value="easy">Easy</option>
+        <option value="medium" selected>Medium</option>
+        <option value="hard">Hard (Minimax)</option>
+      </select>
+      &nbsp;&nbsp; Win Streak: <span id="streak">0</span>
+    </div>
+
+    <div class="status" id="status">Player X's turn</div>
+    <div class="board" id="board"></div>
+
+    <div class="controls">
+      <button onclick="resetGame()">New Game</button>
+      <button onclick="toggleAI()">AI: <span id="aiStatus">ON</span></button>
+      <button onclick="clearStats()">Reset Stats</button>
+    </div>
+
+    <div class="history">
+      <strong>Move History:</strong><br>
+      <span id="history"></span>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <script>
+    let board = Array(9).fill(null);
+    let currentPlayer = 'X';
+    let gameActive = true;
+    let vsAI = true;
+    let difficulty = 'medium';
+    let moveHistory = [];
+    let winStreak = 0;
+    let scores = { X: 0, O: 0, draws: 0 };
+
+    const winningConditions = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const historyEl = document.getElementById('history');
+
+    function createBoard() {
+      boardEl.innerHTML = '';
+      board.forEach((_, i) => {
+        const cell = document.createElement('div');
+        cell.classList.add('cell');
+        cell.dataset.index = i;
+        cell.addEventListener('click', handleClick);
+        boardEl.appendChild(cell);
+      });
+    }
+
+    function handleClick(e) {
+      const index = parseInt(e.target.dataset.index);
+      if (!gameActive || board[index] || (vsAI && currentPlayer === 'O')) return;
+      
+      makeMove(index);
+    }
+
+    function makeMove(index) {
+      board[index] = currentPlayer;
+      const cells = boardEl.children;
+      cells[index].textContent = currentPlayer;
+      cells[index].classList.add(currentPlayer.toLowerCase());
+
+      moveHistory.push(`${currentPlayer} → ${index + 1}`);
+      updateHistory();
+
+      if (checkWin(currentPlayer)) {
+        statusEl.textContent = `🎉 Player ${currentPlayer} Wins!`;
+        scores[currentPlayer]++;
+        winStreak = currentPlayer === 'X' ? winStreak + 1 : 0;
+        document.getElementById('streak').textContent = winStreak;
+        gameActive = false;
+        highlightWin();
+        confettiBurst();
+        playSound('win');
+        return;
+      }
+
+      if (board.every(c => c)) {
+        statusEl.textContent = "🤝 Draw!";
+        scores.draws++;
+        gameActive = false;
+        playSound('draw');
+        return;
+      }
+
+      currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+      statusEl.textContent = `Player ${currentPlayer}'s turn`;
+
+      if (vsAI && currentPlayer === 'O' && gameActive) {
+        setTimeout(aiMove, 400);
+      }
+    }
+
+    function checkWin(player) {
+      return winningConditions.some(combo => combo.every(i => board[i] === player));
+    }
+
+    function highlightWin() {
+      const cells = boardEl.children;
+      for (let combo of winningConditions) {
+        if (combo.every(i => board[i] === currentPlayer)) {
+          combo.forEach(i => cells[i].style.background = '#2ecc71');
+        }
+      }
+    }
+
+    function confettiBurst() {
+      confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+    }
+
+    // Simple Sound
+    function playSound(type) {
+      const audio = new AudioContext();
+      const osc = audio.createOscillator();
+      osc.frequency.setValueAtTime(type === 'win' ? 800 : 400, audio.currentTime);
+      osc.connect(audio.destination);
+      osc.start();
+      setTimeout(() => osc.stop(), 150);
+    }
+
+    // AI Logic
+    function aiMove() {
+      let move;
+
+      if (difficulty === 'easy') {
+        move = board.indexOf(null); // Random first empty
+      } else if (difficulty === 'medium') {
+        move = getBestMove(2); // Limited depth
+      } else {
+        move = getBestMove(9); // Full Minimax (Hard)
+      }
+
+      if (move !== undefined) makeMove(move);
+    }
+
+    function getBestMove(maxDepth) {
+      let bestScore = -Infinity;
+      let bestMove;
+
+      for (let i = 0; i < 9; i++) {
+        if (!board[i]) {
+          board[i] = 'O';
+          let score = minimax(board, 0, false, maxDepth);
+          board[i] = null;
+          if (score > bestScore) {
+            bestScore = score;
+            bestMove = i;
+          }
+        }
+      }
+      return bestMove;
+    }
+
+    function minimax(newBoard, depth, isMaximizing, maxDepth) {
+      if (checkWin('O')) return 10 - depth;
+      if (checkWin('X')) return depth - 10;
+      if (newBoard.every(c => c) || depth >= maxDepth) return 0;
+
+      if (isMaximizing) {
+        let best = -Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!newBoard[i]) {
+            newBoard[i] = 'O';
+            best = Math.max(best, minimax(newBoard, depth+1, false, maxDepth));
+            newBoard[i] = null;
+          }
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!newBoard[i]) {
+            newBoard[i] = 'X';
+            best = Math.min(best, minimax(newBoard, depth+1, true, maxDepth));
+            newBoard[i] = null;
+          }
+        }
+        return best;
+      }
+    }
+
+    function updateHistory() {
+      historyEl.textContent = moveHistory.slice(-6).join(" | ");
+    }
+
+    function resetGame() {
+      board = Array(9).fill(null);
+      currentPlayer = 'X';
+      gameActive = true;
+      moveHistory = [];
+      createBoard();
+      statusEl.textContent = "Player X's turn";
+      historyEl.textContent = "";
+    }
+
+    function changeDifficulty() {
+      difficulty = document.getElementById('difficulty').value;
+      resetGame();
+    }
+
+    function toggleAI() {
+      vsAI = !vsAI;
+      document.getElementById('aiStatus').textContent = vsAI ? 'ON' : 'OFF';
+      resetGame();
+    }
+
+    function clearStats() {
+      winStreak = 0;
+      document.getElementById('streak').textContent = '0';
+    }
+
+    // Start Game
+    createBoard();
+  </script>
+</body>
+</html>
